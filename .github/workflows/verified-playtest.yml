@@ -1,0 +1,36 @@
+name: Publish verified Windows playtest
+on:
+  push:
+    branches: [release/verified-windows-playtest]
+    paths: [.github/workflows/verified-playtest.yml]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Repack and verify the tested archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: JahSpazz/ChromaClash-Downloads
+        run: |
+          set -eu
+          tag=windows-playtest-2026-11-27
+          gh release download "$tag" --pattern ChromaClash-Windows.zip
+          echo 'f63de80543f297c2a01e030fb1d761a7f061963753b6ceb58cf47237a5021e88  ChromaClash-Windows.zip' | sha256sum -c
+          /usr/bin/python3 - <<'PY'
+          import shutil
+          import zipfile
+          with zipfile.ZipFile("ChromaClash-Windows.zip") as source, zipfile.ZipFile("ChromaClash-Windows-Playtest.zip", "w") as target:
+              for item in source.infolist():
+                  if item.is_dir():
+                      continue
+                  entry = zipfile.ZipInfo(item.filename.removeprefix("./"), item.date_time)
+                  entry.create_system = 0
+                  entry.external_attr = 32
+                  entry.compress_type = zipfile.ZIP_DEFLATED
+                  with source.open(item) as src, target.open(entry, "w") as dst:
+                      shutil.copyfileobj(src, dst, 1024 * 1024)
+          PY
+          echo '52b31449d4ba6f1c23c9b72aab554bcd94273522920334bd6cbd7041eae78f40  ChromaClash-Windows-Playtest.zip' | sha256sum -c
+          gh release upload "$tag" ChromaClash-Windows-Playtest.zip
