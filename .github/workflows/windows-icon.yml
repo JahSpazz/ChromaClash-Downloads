@@ -1,0 +1,27 @@
+name: Publish branded Windows playtest
+on:
+  push:
+    branches: [release/windows-app-icon]
+    paths: [.github/workflows/windows-icon.yml]
+permissions:
+  contents: write
+jobs:
+  icon:
+    runs-on: windows-2022
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: windows-playtest-2026-11-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify Windows icon resources
+        shell: bash
+        run: |
+          set -eu
+          gh release download "$TAG" -p ChromaClash-Windows-Playtest.zip --dir input
+          python tools/apply_windows_icon.py
+          cp ChromaClash-Windows-Playtest.zip ChromaClash-Windows.zip
+          digest=$(sha256sum ChromaClash-Windows.zip | cut -d' ' -f1)
+          gh release view "$TAG" --json body --jq .body | sed -E "s/(SHA-256: )[0-9a-f]{64}/\1$digest/" > notes.md
+          gh release upload "$TAG" ChromaClash-Windows.zip --clobber
+          gh release upload "$TAG" ChromaClash-Windows-Playtest.zip --clobber
+          gh release edit "$TAG" --notes-file notes.md
